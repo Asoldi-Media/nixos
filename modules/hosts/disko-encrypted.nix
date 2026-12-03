@@ -1,9 +1,9 @@
-# Encrypted disk layout for NEW installs (owner decisions 2026-12-02/03: J-44 "encrypt new installs",
-# J-84 "TPM unlock + recovery key in vault"). Same partitions as modules/hosts/disko.nix, but the
-# root partition is LUKS2. It unlocks by itself at boot through the machine's own TPM2 chip
-# (PCR 7, the Secure Boot state), so a remote reboot or power cut needs nobody at the keyboard.
-# If the TPM refuses (firmware update, board swap, disk moved to another machine), the boot asks for
-# the recovery key, which lives only in the private key vault (never in this public repo).
+# Encrypted disk layout for NEW installs (Dec 2026). Same partitions as modules/hosts/disko.nix, but the
+# root partition is LUKS2. It unlocks by itself at boot through the machine's own TPM2 chip, so a remote
+# reboot or power cut needs nobody at the keyboard. If the TPM refuses (TPM reset, board swap, disk moved
+# to another machine), the boot asks for the recovery key, which is kept in the owner's private key vault
+# (never in this public repo). What this protects: a disk that leaves the machine (theft of the disk,
+# repair, disposal). It does NOT protect a stolen whole machine while Secure Boot is off; see README.
 # Existing machines keep modules/hosts/disko.nix and are not touched.
 { inputs, ... }:
 {
@@ -33,9 +33,10 @@
               content = {
                 type = "luks";
                 name = "cryptroot";
-                # Only read while formatting in the installer. The install steps put the
-                # vault's recovery key here and delete it again; nothing is stored in the repo.
+                # Read by disko in the installer only (format, and mount for repairs). The install steps
+                # put the recovery key here WITHOUT a trailing newline and shred it afterwards.
                 passwordFile = "/tmp/disk.key";
+                extraFormatArgs = [ "--type" "luks2" ];
                 settings = {
                   allowDiscards = true;
                   crypttabExtraOpts = [ "tpm2-device=auto" ];
@@ -51,8 +52,11 @@
         };
       };
 
-      # The systemd initrd (the only initrd in this NixOS release) reads the TPM2 at boot.
-      security.tpm2.enable = true;
-      boot.initrd.availableKernelModules = [ "tpm_crb" "tpm_tis" ];
+      # TPM2 unlock in the systemd initrd (default on; explicit so it is not lost silently).
+      boot.initrd.systemd.tpm2.enable = true;
+
+      # TPM-only unlock: without this, anyone at the boot menu could add init=/bin/sh and get root
+      # on the already unlocked disk.
+      boot.loader.systemd-boot.editor = false;
     };
 }

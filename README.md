@@ -112,17 +112,25 @@ Use `nix-shell -p git` if git is missing.
 
 ## Fresh install with an encrypted disk (new machines, since Dec 2026)
 
-New installs use `self.nixosModules.diskoEncrypted` instead of `self.nixosModules.disko`. It's the same partitions, but the root is LUKS2. The disk unlocks by itself at boot through the machine's own TPM2 chip, so remote reboots and power cuts need nobody at the keyboard. A recovery key opens it if the TPM ever refuses: after a firmware update, a board swap, or the disk moved to another machine. That key lives **only in the private key vault**, never in this public repo.
+New installs use `self.nixosModules.diskoEncrypted` instead of `self.nixosModules.disko`. It's the same partitions, but the root is LUKS2. The disk unlocks by itself at boot through the machine's own TPM2 chip, so remote reboots and power cuts need nobody at the keyboard. A recovery key (keyslot 0) opens it if the TPM ever refuses. It's kept in the owner's private key vault, never in this repo.
 
-1. Add the host and import `self.nixosModules.diskoEncrypted` and `self.nixosModules.hardware`. Commit and push.
-2. On the new machine: boot the NixOS installer, join Wi-Fi and Tailscale (owner, in person).
-3. From nix32-main, the session doing the install:
-   - generates a long random recovery key, stores it in the vault (`shared-admin/disk-<host>.env`), and copies it to the installer as `/tmp/disk.key` (mode 600);
-   - formats with the host's `diskoScript` and installs with `nixos-install` (see "Remote fresh install" in the session notes);
-   - still in the installer, binds the disk to this machine's TPM:
-     `systemd-cryptenroll --unlock-key-file=/tmp/disk.key --tpm2-device=auto --tpm2-pcrs=7 /dev/disk/by-partlabel/disk-main-root`;
-   - deletes the key from the installer: `shred -u /tmp/disk.key`.
-4. Reboot without the USB stick. It should start without asking. If it asks for a passphrase, the TPM binding didn't take. Type the recovery key once (Jarvis can show it to the owner from the vault), then run the `systemd-cryptenroll ... --tpm2-device=auto` line again on the installed system.
+**What it protects:** a disk that leaves the machine (stolen disk, repair, disposal). While Secure Boot is off, it does NOT protect a stolen whole machine: someone can boot a USB stick and unseal the key. So set a BIOS admin password and disable USB boot after the install. Real whole-machine protection comes later with Secure Boot on (lanzaboote), and then the TPM gets re-bound to PCR 7.
+
+1. Add the host. Import `self.nixosModules.diskoEncrypted` and `self.nixosModules.hardware` (NOT `disko` as well; that's an eval error). Pin `disko.devices.disk.main.device` to a `/dev/disk/by-id/...` path. On ex-Windows Intel machines, run `nixos-generate-config --show-hardware-config --no-filesystems` in the installer and add any missing initrd modules (e.g. `vmd` when the NVMe sits behind Intel RST/VMD).
+2. In person, on the new machine:
+   - in the firmware setup, **Secure Boot OFF** and **TPM (Intel PTT / fTPM) ON**;
+   - boot the NixOS installer and join Wi-Fi and Tailscale.
+3. From the machine doing the install:
+   - Make the recovery key as 64 hex characters (they're on the same keys on US and Nordic layouts; the boot prompt uses the US layout). Write it with **no trailing newline**, store it in the vault, and copy it to the installer as `/tmp/disk.key` (mode 600) in one pipeline that never prints it, e.g. `openssl rand -hex 32 | tr -d '\n' | tee >(<store in vault>) | ssh root@<installer> 'umask 077; cat > /tmp/disk.key'`. Check it by length only (64).
+   - In the installer, `bootctl status` must show Secure Boot disabled.
+   - Format with the host's `diskoScript` and install with `nixos-install`.
+   - Still in the installer, bind the disk to this machine's TPM (no PCRs while Secure Boot is off):
+     `systemd-cryptenroll --unlock-key-file=/tmp/disk.key --tpm2-device=auto --tpm2-pcrs= /dev/disk/by-partlabel/disk-main-root`
+     If this fails, STOP: don't shred or reboot, and fix it first.
+   - `systemd-cryptenroll /dev/disk/by-partlabel/disk-main-root` must list both a `password` and a `tpm2` slot. Then `shred -u /tmp/disk.key`.
+4. With someone at the machine: reboot without the USB stick, then do one cold power-off and power-on. Both must start without a passphrase prompt. If the TPM unlock fails, the boot waits at the prompt: type the recovery key once, then on the running system run
+   `sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-pcrs= /dev/disk/by-partlabel/disk-main-root` (it asks for the recovery key).
+   For repairs from an installer, put the key back at `/tmp/disk.key` (no newline) first: disko's mount mode reads it too.
 
 ## Fresh install on an empty laptop (erases the disk)
 
