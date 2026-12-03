@@ -110,6 +110,20 @@ Use `nix-shell -p git` if git is missing.
 - **Passwords.** Accounts that are new on that laptop (`damianhc`, `sofushl`) start locked: set a password with `sudo passwd <name>` when someone needs to sign in at the screen. Existing accounts keep their passwords.
 - **Logins, when needed:** `claude`, `gh auth login`, `cursor-agent login`.
 
+## Fresh install with an encrypted disk (new machines, since Dec 2026)
+
+New installs use `self.nixosModules.diskoEncrypted` instead of `self.nixosModules.disko`. It's the same partitions, but the root is LUKS2. The disk unlocks by itself at boot through the machine's own TPM2 chip, so remote reboots and power cuts need nobody at the keyboard. A recovery key opens it if the TPM ever refuses: after a firmware update, a board swap, or the disk moved to another machine. That key lives **only in the private key vault**, never in this public repo.
+
+1. Add the host and import `self.nixosModules.diskoEncrypted` and `self.nixosModules.hardware`. Commit and push.
+2. On the new machine: boot the NixOS installer, join Wi-Fi and Tailscale (owner, in person).
+3. From nix32-main, the session doing the install:
+   - generates a long random recovery key, stores it in the vault (`shared-admin/disk-<host>.env`), and copies it to the installer as `/tmp/disk.key` (mode 600);
+   - formats with the host's `diskoScript` and installs with `nixos-install` (see "Remote fresh install" in the session notes);
+   - still in the installer, binds the disk to this machine's TPM:
+     `systemd-cryptenroll --unlock-key-file=/tmp/disk.key --tpm2-device=auto --tpm2-pcrs=7 /dev/disk/by-partlabel/disk-main-root`;
+   - deletes the key from the installer: `shred -u /tmp/disk.key`.
+4. Reboot without the USB stick. It should start without asking. If it asks for a passphrase, the TPM binding didn't take. Type the recovery key once (Jarvis can show it to the owner from the vault), then run the `systemd-cryptenroll ... --tpm2-device=auto` line again on the installed system.
+
 ## Fresh install on an empty laptop (erases the disk)
 
 1. Add a host that imports `self.nixosModules.disko` and `self.nixosModules.hardware`. Copy `modules/hosts/Cospow/`, change the name, then commit and push.
