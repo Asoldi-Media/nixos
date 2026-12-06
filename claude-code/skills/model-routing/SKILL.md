@@ -26,6 +26,9 @@ One Claude subscription is shared by every machine: the Windows laptop, nix32-ma
 - Escalate one step at a time: Haiku, then Sonnet, then Opus; low, then medium, high, `xhigh`. A Grok track that fails review twice moves to Claude: Sonnet at high, or Opus when the cause is unclear.
 - Fast mode stays off. On the plan it bills paid usage credits.
 
+## When Cursor runs out (owner rule, 6 Dec 2026)
+`grok.mjs` switches by itself when Cursor's quota runs out. A Grok run must fail with a Cursor quota error, and a second probe must confirm the same error, before anything changes. It then reruns the same task file on Claude Code Haiku at `xhigh` effort, in the same worktree. That run uses the subscription, never `ANTHROPIC_API_KEY`, and gets the same name scan and a sandbox. The run's result shows `fallback: cursor quota exhausted -> claude haiku xhigh`. A high usage figure, a timeout or a network error never triggers it. While Cursor stays exhausted, each new `start` probes again (at most every 5 minutes), and Grok comes back by itself once a probe succeeds. This is the one exception to "Haiku never writes production code". The review gate is unchanged. If a Haiku-written change fails review once, the next attempt goes to Sonnet at high, not a second Haiku try, and then to Opus. Don't start Claude code-writers by hand because Cursor usage looks high; let the fallback decide.
+
 ## Delegating with the Agent tool
 - `scout`: mechanical lookups (Haiku, low).
 - `runner`: long jobs and Grok runs; it waits and reports (Haiku, low).
