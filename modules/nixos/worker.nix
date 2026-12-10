@@ -25,11 +25,11 @@
         inputNeededNotifEnabled = true;
         agentPushNotifEnabled = true;
         taskCompleteNotifEnabled = true;
-        # Sub-agents and workflow agents keep their prompt cache for an hour instead of
-        # 5 minutes (owner, 2026-11-22). They often wait on test runs or Grok jobs for longer
-        # than 5 minutes; with the short cache each such wait re-wrote their whole context,
-        # about a quarter of a week's Claude usage.
-        subagentPromptCacheTtl = "1h";
+        # Sub-agents and workflow agents use the 5-minute prompt cache (owner J-285, 2026-12-10).
+        # It was 1 hour from 2026-11-22. By 9 Dec, sub-agents had become short one-shot reviews and
+        # long waits went to `runner`, so the 1-hour writes (2x input, against 1.25x for 5 minutes)
+        # were 38% of Claude cost. Managers' own chats keep their 1-hour cache.
+        subagentPromptCacheTtl = "5m";
       };
       # Managed instructions for every Claude session on this laptop
       environment.etc."claude-code/CLAUDE.md".text = ''

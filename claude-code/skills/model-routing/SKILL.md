@@ -64,7 +64,7 @@ const TIER = {
 - Don't poll with short loops or wake-ups. Wait on notifications, or let `runner` wait.
 
 ## Settings this relies on (user settings on all three machines)
-- `"subagentPromptCacheTtl": "1h"`
+- `"subagentPromptCacheTtl": "5m"` (managed, worker.nix; owner J-285, 10 Dec 2026, was "1h")
 - `"modelSettings": { "claude-opus-5-5": { "effortLevel": "high", "autoCompactWindow": 400000 } }`
 - Agents in `~/.claude/agents/`: `scout`, `runner`, `Explore`, `reviewer`.
 
